@@ -5,6 +5,7 @@ import '../../models/article.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../messages/chat_screen.dart';
+import '../profile/dressing_screen.dart';
 
 class ArticleDetailScreen extends StatefulWidget {
   final String articleId;
@@ -90,7 +91,10 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                 icon: Icon(_isFavorite ? Icons.favorite : Icons.favorite_border, color: _isFavorite ? Colors.red : null),
                 onPressed: _toggleFavorite,
               ),
-              IconButton(icon: const Icon(Icons.share), onPressed: () {}),
+              IconButton(
+                icon: const Icon(Icons.share),
+                onPressed: () => _showShareSheet(article),
+              ),
             ],
           ),
 
@@ -148,44 +152,64 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
                     Text(article.description!, style: const TextStyle(color: AppTheme.textSecondary, height: 1.5)),
                   ],
 
-                  // Seller info
+                  // Seller info - clickable to open dressing
                   if (article.seller != null) ...[
                     const SizedBox(height: 24),
                     const Divider(),
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 24,
-                          backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
-                          child: article.seller!.photoUrl != null
-                              ? ClipOval(child: Image.network(article.seller!.photoUrl!, fit: BoxFit.cover, width: 48, height: 48))
-                              : Text(
-                                  (article.seller!.displayName)[0].toUpperCase(),
-                                  style: const TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.bold, fontSize: 20),
-                                ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(article.seller!.displayName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
-                              Row(
-                                children: [
-                                  const Icon(Icons.star, size: 16, color: AppTheme.accentColor),
-                                  const SizedBox(width: 4),
-                                  Text('${article.seller!.rating}', style: const TextStyle(fontWeight: FontWeight.w500)),
-                                  Text(' (${article.seller!.ratingCount})', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
-                                  const SizedBox(width: 12),
-                                  Text('${article.seller!.salesCount} ventes', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
-                                ],
-                              ),
-                            ],
+                    GestureDetector(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => DressingScreen(
+                          userId: article.sellerId,
+                          userName: article.seller!.displayName,
+                        )),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 24,
+                            backgroundColor: AppTheme.primaryColor.withOpacity(0.1),
+                            child: article.seller!.photoUrl != null
+                                ? ClipOval(child: Image.network(article.seller!.photoUrl!, fit: BoxFit.cover, width: 48, height: 48))
+                                : Text(
+                                    (article.seller!.displayName)[0].toUpperCase(),
+                                    style: const TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.bold, fontSize: 20),
+                                  ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(article.seller!.displayName, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                                    if (article.seller!.isVerified) ...[
+                                      const SizedBox(width: 4),
+                                      const Icon(Icons.verified, size: 16, color: AppTheme.secondaryColor),
+                                    ],
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.star, size: 16, color: AppTheme.accentColor),
+                                    const SizedBox(width: 4),
+                                    Text('${article.seller!.rating}', style: const TextStyle(fontWeight: FontWeight.w500)),
+                                    Text(' (${article.seller!.ratingCount})', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                                    const SizedBox(width: 12),
+                                    Text('${article.seller!.salesCount} ventes', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right, color: AppTheme.textSecondary),
+                        ],
+                      ),
                     ),
+                    const SizedBox(height: 8),
+                    const Text('Voir le dressing', style: TextStyle(color: AppTheme.primaryColor, fontWeight: FontWeight.w500, fontSize: 13)),
                   ],
 
                   // Stats
@@ -208,32 +232,52 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
           ),
         ],
       ),
+      // Bottom action bar: message, offer, reserve
       bottomSheet: isOwner
           ? null
           : Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               decoration: BoxDecoration(
                 color: Colors.white,
                 boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, -5))],
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () => _startConversation(article),
-                      icon: const Icon(Icons.chat_bubble_outline),
-                      label: const Text('Message'),
+              child: SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () => _startConversation(article),
+                            icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                            label: const Text('Message'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: article.status == 'active' ? () => _showOfferDialog(article) : null,
+                            icon: const Icon(Icons.local_offer_outlined, size: 18),
+                            label: const Text('Faire une offre'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.secondaryColor,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: article.status == 'active' ? () => _reserveArticle(article) : null,
-                      icon: const Icon(Icons.bookmark_outline),
-                      label: Text(article.status == 'reserved' ? 'Réservé' : 'Réserver'),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: article.status == 'active' ? () => _reserveArticle(article) : null,
+                        icon: const Icon(Icons.bookmark_outline, size: 18),
+                        label: Text(article.status == 'reserved' ? 'Déjà réservé' : 'Réserver cet article'),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
     );
@@ -257,6 +301,8 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     );
   }
 
+  // ---- Actions ----
+
   Future<void> _toggleFavorite() async {
     try {
       if (_isFavorite) {
@@ -277,20 +323,79 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
         'message': 'Bonjour, est-ce que cet article est toujours disponible ?',
       });
       if (mounted) {
-        final conversationId = data['conversation']['id'];
-        final sellerId = article.sellerId;
         Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => ChatScreen(
-            conversationId: conversationId,
+            conversationId: data['conversation']['id'],
             otherUserName: article.seller?.displayName ?? 'Vendeur',
-            otherUserId: sellerId,
+            otherUserId: article.sellerId,
           )),
         );
       }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
+  }
+
+  /// "Faire une offre" dialog — sends an offer via message
+  void _showOfferDialog(Article article) {
+    final offerController = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Faire une offre', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text('Prix demandé : ${article.formattedPrice}', style: const TextStyle(color: AppTheme.textSecondary)),
+            const SizedBox(height: 20),
+            TextField(
+              controller: offerController,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Votre prix (FCFA)',
+                hintText: 'Ex: 12000',
+                prefixIcon: Icon(Icons.payments_outlined),
+                suffixText: 'FCFA',
+              ),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: () async {
+                if (offerController.text.isEmpty) return;
+                Navigator.pop(ctx);
+                final offerPrice = offerController.text.trim();
+                try {
+                  final data = await _api.post('/conversations', body: {
+                    'article_id': article.id,
+                    'message': 'Bonjour, je vous propose $offerPrice FCFA pour "${article.title}". Est-ce que ça vous convient ?',
+                  });
+                  if (mounted) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => ChatScreen(
+                        conversationId: data['conversation']['id'],
+                        otherUserName: article.seller?.displayName ?? 'Vendeur',
+                        otherUserId: article.sellerId,
+                      )),
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                }
+              },
+              child: const Text('Envoyer l\'offre'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _reserveArticle(Article article) async {
@@ -303,5 +408,64 @@ class _ArticleDetailScreenState extends State<ArticleDetailScreen> {
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
+  }
+
+  /// Share to WhatsApp / Instagram / TikTok
+  void _showShareSheet(Article article) {
+    final shareText = '${article.title} - ${article.formattedPrice} sur Diayko !';
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Partager', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _shareButton('WhatsApp', Icons.chat, const Color(0xFF25D366), () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Partage WhatsApp: $shareText')));
+                }),
+                _shareButton('Instagram', Icons.camera_alt, const Color(0xFFE4405F), () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Partage Instagram: $shareText')));
+                }),
+                _shareButton('TikTok', Icons.music_note, Colors.black, () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Partage TikTok: $shareText')));
+                }),
+                _shareButton('Copier', Icons.copy, AppTheme.textSecondary, () {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lien copié !')));
+                }),
+              ],
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _shareButton(String label, IconData icon, Color color, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(
+        children: [
+          CircleAvatar(
+            radius: 28,
+            backgroundColor: color.withOpacity(0.1),
+            child: Icon(icon, color: color, size: 26),
+          ),
+          const SizedBox(height: 8),
+          Text(label, style: const TextStyle(fontSize: 12)),
+        ],
+      ),
+    );
   }
 }

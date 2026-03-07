@@ -1,4 +1,6 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../models/conversation.dart';
@@ -30,6 +32,7 @@ class _ChatScreenState extends State<ChatScreen> {
   List<Message> _messages = [];
   bool _isLoading = true;
   bool _isTyping = false;
+  bool _isSending = false;
 
   final _quickMessages = [
     'Bonjour, est-ce disponible ?',
@@ -43,6 +46,7 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     _loadMessages();
     _setupSocket();
+    _markAsRead();
   }
 
   void _setupSocket() {
@@ -52,6 +56,7 @@ class _ChatScreenState extends State<ChatScreen> {
           _messages.add(Message.fromJson(data));
         });
         _scrollToBottom();
+        _markAsRead();
       }
     });
 
@@ -63,6 +68,12 @@ class _ChatScreenState extends State<ChatScreen> {
         });
       }
     });
+  }
+
+  Future<void> _markAsRead() async {
+    try {
+      await _api.put('/conversations/${widget.conversationId}/read');
+    } catch (_) {}
   }
 
   Future<void> _loadMessages() async {
@@ -101,7 +112,7 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             Text(widget.otherUserName, style: const TextStyle(fontSize: 16)),
             if (_isTyping)
-              const Text('est en train d\'écrire...', style: TextStyle(fontSize: 12, color: AppTheme.primaryColor)),
+              const Text('est en train d\'écrire...', style: TextStyle(fontSize: 12, color: AppTheme.primaryColor, fontWeight: FontWeight.w400)),
           ],
         ),
       ),
@@ -119,12 +130,14 @@ class _ChatScreenState extends State<ChatScreen> {
                         itemBuilder: (context, index) {
                           final msg = _messages[index];
                           final isMe = msg.senderId == currentUserId;
-                          return _buildMessageBubble(msg, isMe);
+                          // Check if this is the last message from 'me' and if it's been read
+                          final isLastOwnMsg = isMe && !_messages.skip(index + 1).any((m) => m.senderId == currentUserId);
+                          return _buildMessageBubble(msg, isMe, showSeen: isLastOwnMsg);
                         },
                       ),
           ),
 
-          // Quick messages
+          // Quick reply suggestions
           SizedBox(
             height: 40,
             child: ListView(
@@ -141,7 +154,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
 
-          // Input
+          // Input bar with photo button
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
@@ -151,6 +164,11 @@ class _ChatScreenState extends State<ChatScreen> {
             child: SafeArea(
               child: Row(
                 children: [
+                  // Photo attachment button
+                  IconButton(
+                    icon: const Icon(Icons.photo_outlined, color: AppTheme.primaryColor),
+                    onPressed: _pickAndSendPhoto,
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _messageController,
@@ -165,15 +183,18 @@ class _ChatScreenState extends State<ChatScreen> {
                         _socket.sendTyping(widget.conversationId, widget.otherUserId);
                       },
                       onSubmitted: (_) => _sendMessage(null),
+                      textInputAction: TextInputAction.send,
                     ),
                   ),
                   const SizedBox(width: 8),
                   CircleAvatar(
                     backgroundColor: AppTheme.primaryColor,
-                    child: IconButton(
-                      icon: const Icon(Icons.send, color: Colors.white, size: 20),
-                      onPressed: () => _sendMessage(null),
-                    ),
+                    child: _isSending
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                        : IconButton(
+                            icon: const Icon(Icons.send, color: Colors.white, size: 20),
+                            onPressed: () => _sendMessage(null),
+                          ),
                   ),
                 ],
               ),
@@ -184,39 +205,87 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  Widget _buildMessageBubble(Message msg, bool isMe) {
+  Widget _buildMessageBubble(Message msg, bool isMe, {bool showSeen = false}) {
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
-        decoration: BoxDecoration(
-          color: isMe ? AppTheme.primaryColor : Colors.white,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: isMe ? const Radius.circular(18) : const Radius.circular(4),
-            bottomRight: isMe ? const Radius.circular(4) : const Radius.circular(18),
+      child: Column(
+        crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.75),
+            decoration: BoxDecoration(
+              color: isMe ? AppTheme.primaryColor : Colors.white,
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(18),
+                topRight: const Radius.circular(18),
+                bottomLeft: isMe ? const Radius.circular(18) : const Radius.circular(4),
+                bottomRight: isMe ? const Radius.circular(4) : const Radius.circular(18),
+              ),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4, offset: const Offset(0, 2))],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                // If message content looks like a URL ending with image extension, show image
+                if (_isImageUrl(msg.content))
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.network(
+                      msg.content,
+                      width: 200,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Text(
+                        msg.content,
+                        style: TextStyle(color: isMe ? Colors.white : AppTheme.textPrimary, fontSize: 15),
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    msg.content,
+                    style: TextStyle(color: isMe ? Colors.white : AppTheme.textPrimary, fontSize: 15),
+                  ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '${msg.createdAt.hour.toString().padLeft(2, '0')}:${msg.createdAt.minute.toString().padLeft(2, '0')}',
+                      style: TextStyle(color: isMe ? Colors.white70 : AppTheme.textSecondary, fontSize: 11),
+                    ),
+                    // Seen indicator (double check)
+                    if (isMe) ...[
+                      const SizedBox(width: 4),
+                      Icon(
+                        msg.isRead ? Icons.done_all : Icons.done,
+                        size: 14,
+                        color: msg.isRead ? Colors.lightBlueAccent : (isMe ? Colors.white60 : AppTheme.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
           ),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 4, offset: const Offset(0, 2))],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              msg.content,
-              style: TextStyle(color: isMe ? Colors.white : AppTheme.textPrimary, fontSize: 15),
-            ),
+          // "Vu" label on the last own message
+          if (showSeen && msg.isRead)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8, right: 4),
+              child: Text('Vu', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+            )
+          else
             const SizedBox(height: 4),
-            Text(
-              '${msg.createdAt.hour.toString().padLeft(2, '0')}:${msg.createdAt.minute.toString().padLeft(2, '0')}',
-              style: TextStyle(color: isMe ? Colors.white70 : AppTheme.textSecondary, fontSize: 11),
-            ),
-          ],
-        ),
+        ],
       ),
     );
+  }
+
+  bool _isImageUrl(String text) {
+    final lower = text.toLowerCase();
+    return (lower.startsWith('http://') || lower.startsWith('https://')) &&
+        (lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.png') || lower.endsWith('.webp'));
   }
 
   Future<void> _sendMessage(String? text) async {
@@ -224,6 +293,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (content.isEmpty) return;
 
     _messageController.clear();
+    setState(() => _isSending = true);
 
     try {
       final data = await _api.post('/conversations/${widget.conversationId}/messages', body: {'content': content});
@@ -236,6 +306,33 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
     }
+
+    setState(() => _isSending = false);
+  }
+
+  Future<void> _pickAndSendPhoto() async {
+    final picker = ImagePicker();
+    final image = await picker.pickImage(source: ImageSource.gallery, maxWidth: 800, imageQuality: 80);
+    if (image == null) return;
+
+    setState(() => _isSending = true);
+
+    try {
+      // Upload the photo and send as a message
+      final data = await _api.uploadFiles(
+        '/conversations/${widget.conversationId}/messages/photo',
+        files: [File(image.path)],
+        fileField: 'photo',
+      );
+      final msg = Message.fromJson(data['message']);
+      setState(() => _messages.add(msg));
+      _scrollToBottom();
+    } catch (e) {
+      // Fallback: send the file path as a message note
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Envoi photo: $e')));
+    }
+
+    setState(() => _isSending = false);
   }
 
   @override

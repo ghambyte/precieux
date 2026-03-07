@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../models/article.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../widgets/article_card.dart';
 import '../article/article_detail_screen.dart';
+import '../messages/chat_screen.dart';
+import '../notifications/notifications_screen.dart';
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
@@ -26,6 +30,7 @@ class _FeedScreenState extends State<FeedScreen> {
   int _page = 1;
   bool _hasMore = true;
   bool _isSearching = false;
+  bool _isGridView = true; // Toggle between grid and feed layout
 
   final _cities = ['Dakar', 'Thiès', 'Saint-Louis', 'Kaolack', 'Ziguinchor', 'Touba', 'Mbour'];
 
@@ -94,12 +99,50 @@ class _FeedScreenState extends State<FeedScreen> {
     setState(() => _isLoadingMore = false);
   }
 
+  Future<void> _toggleFavorite(Article article) async {
+    try {
+      await _api.post('/favorites/${article.id}');
+    } catch (_) {}
+  }
+
+  Future<void> _quickMessage(Article article) async {
+    try {
+      final data = await _api.post('/conversations', body: {
+        'article_id': article.id,
+        'message': 'Bonjour, est-ce que cet article est toujours disponible ?',
+      });
+      if (mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => ChatScreen(
+            conversationId: data['conversation']['id'],
+            otherUserName: article.seller?.displayName ?? 'Vendeur',
+            otherUserId: article.sellerId,
+          )),
+        );
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Diayko', style: TextStyle(fontWeight: FontWeight.bold, color: AppTheme.primaryColor, fontSize: 24)),
         actions: [
+          // Notifications bell
+          IconButton(
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen())),
+          ),
+          // Toggle view mode
+          IconButton(
+            icon: Icon(_isGridView ? Icons.view_agenda_outlined : Icons.grid_view),
+            onPressed: () => setState(() => _isGridView = !_isGridView),
+            tooltip: _isGridView ? 'Vue liste' : 'Vue grille',
+          ),
           IconButton(
             icon: Icon(_isSearching ? Icons.close : Icons.search),
             onPressed: () {
@@ -173,7 +216,7 @@ class _FeedScreenState extends State<FeedScreen> {
 
           const SizedBox(height: 4),
 
-          // Articles grid
+          // Articles: grid or feed layout
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -190,33 +233,59 @@ class _FeedScreenState extends State<FeedScreen> {
                       )
                     : RefreshIndicator(
                         onRefresh: () => _loadArticles(refresh: true),
-                        child: GridView.builder(
-                          controller: _scrollController,
-                          padding: const EdgeInsets.all(8),
-                          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            childAspectRatio: 0.65,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 8,
-                          ),
-                          itemCount: _articles.length + (_isLoadingMore ? 2 : 0),
-                          itemBuilder: (context, index) {
-                            if (index >= _articles.length) {
-                              return const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()));
-                            }
-                            return ArticleCard(
-                              article: _articles[index],
-                              onTap: () => Navigator.push(
-                                context,
-                                MaterialPageRoute(builder: (_) => ArticleDetailScreen(articleId: _articles[index].id)),
-                              ),
-                            );
-                          },
-                        ),
+                        child: _isGridView ? _buildGrid() : _buildFeed(),
                       ),
           ),
         ],
       ),
+    );
+  }
+
+  /// Grid layout (2 columns, compact)
+  Widget _buildGrid() {
+    return GridView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.all(8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: 0.65,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+      ),
+      itemCount: _articles.length + (_isLoadingMore ? 2 : 0),
+      itemBuilder: (context, index) {
+        if (index >= _articles.length) {
+          return const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()));
+        }
+        final article = _articles[index];
+        return ArticleCard(
+          article: article,
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ArticleDetailScreen(articleId: article.id))),
+          onFavorite: () => _toggleFavorite(article),
+          onMessage: () => _quickMessage(article),
+        );
+      },
+    );
+  }
+
+  /// Vertical feed layout (Instagram-style, full-width cards)
+  Widget _buildFeed() {
+    return ListView.builder(
+      controller: _scrollController,
+      padding: const EdgeInsets.all(12),
+      itemCount: _articles.length + (_isLoadingMore ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index >= _articles.length) {
+          return const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()));
+        }
+        final article = _articles[index];
+        return ArticleFeedCard(
+          article: article,
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ArticleDetailScreen(articleId: article.id))),
+          onFavorite: () => _toggleFavorite(article),
+          onMessage: () => _quickMessage(article),
+        );
+      },
     );
   }
 
