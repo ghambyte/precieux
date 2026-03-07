@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import '../../config/theme.dart';
 import '../../services/api_service.dart';
 import 'feed_screen.dart';
+import '../search/search_screen.dart';
 import '../messages/conversations_screen.dart';
 import '../publish/publish_screen.dart';
-import '../favorites/favorites_screen.dart';
 import '../profile/profile_screen.dart';
-import '../notifications/notifications_screen.dart';
 
+/// Main screen with bottom navigation matching UX spec:
+/// Accueil / Recherche / Publier / Messages / Profil
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
 
@@ -21,7 +22,7 @@ class _MainScreenState extends State<MainScreen> {
 
   final _screens = const [
     FeedScreen(),
-    FavoritesScreen(),
+    SearchScreen(),
     SizedBox(), // Placeholder for publish button
     ConversationsScreen(),
     ProfileScreen(),
@@ -55,56 +56,57 @@ class _MainScreenState extends State<MainScreen> {
           setState(() => _currentIndex = index);
         },
         items: [
+          // Accueil
           BottomNavigationBarItem(
             icon: Stack(
+              clipBehavior: Clip.none,
               children: [
                 const Icon(Icons.home_outlined),
                 if (_unreadNotifications > 0)
                   Positioned(
-                    right: -2,
-                    top: -2,
+                    right: -6,
+                    top: -4,
                     child: Container(
                       padding: const EdgeInsets.all(4),
                       decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
                       child: Text(
-                        '$_unreadNotifications',
+                        _unreadNotifications > 9 ? '9+' : '$_unreadNotifications',
                         style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
                       ),
                     ),
                   ),
               ],
             ),
-            activeIcon: Stack(
-              children: [
-                const Icon(Icons.home),
-                if (_unreadNotifications > 0)
-                  Positioned(
-                    right: -2,
-                    top: -2,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
-                      child: Text(
-                        '$_unreadNotifications',
-                        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+            activeIcon: const Icon(Icons.home),
             label: 'Accueil',
           ),
-          const BottomNavigationBarItem(icon: Icon(Icons.favorite_outline), activeIcon: Icon(Icons.favorite), label: 'Favoris'),
+          // Recherche
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.search_outlined),
+            activeIcon: Icon(Icons.search),
+            label: 'Recherche',
+          ),
+          // Publier (center action button)
           BottomNavigationBarItem(
             icon: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(color: AppTheme.primaryColor, borderRadius: BorderRadius.circular(12)),
               child: const Icon(Icons.add, color: Colors.white, size: 28),
             ),
-            label: 'Vendre',
+            label: 'Publier',
           ),
-          const BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), activeIcon: Icon(Icons.chat_bubble), label: 'Messages'),
-          const BottomNavigationBarItem(icon: Icon(Icons.person_outline), activeIcon: Icon(Icons.person), label: 'Profil'),
+          // Messages
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.chat_bubble_outline),
+            activeIcon: Icon(Icons.chat_bubble),
+            label: 'Messages',
+          ),
+          // Profil
+          const BottomNavigationBarItem(
+            icon: Icon(Icons.person_outline),
+            activeIcon: Icon(Icons.person),
+            label: 'Profil',
+          ),
         ],
       ),
     );

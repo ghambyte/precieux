@@ -30,12 +30,29 @@ async function updateProfile(req, res) {
 async function getPublicProfile(req, res) {
   try {
     const user = await db('users')
-      .select('id', 'name', 'photo_url', 'city', 'quartier', 'bio', 'rating', 'rating_count', 'sales_count', 'points', 'created_at')
+      .select('id', 'name', 'photo_url', 'city', 'quartier', 'bio', 'rating', 'rating_count', 'sales_count', 'is_verified', 'points', 'created_at')
       .where({ id: req.params.id, is_banned: false })
       .first();
 
     if (!user) return res.status(404).json({ error: 'Utilisateur non trouvé' });
-    res.json({ user });
+
+    // Followers count
+    const followersResult = await db('follows')
+      .where({ following_id: req.params.id })
+      .count('id as count')
+      .first();
+    const followers_count = parseInt(followersResult?.count || 0, 10);
+
+    // Check if current user follows this user
+    let is_following = false;
+    if (req.user) {
+      const follow = await db('follows')
+        .where({ follower_id: req.user.id, following_id: req.params.id })
+        .first();
+      is_following = !!follow;
+    }
+
+    res.json({ user, followers_count, is_following });
   } catch (error) {
     console.error('getPublicProfile error:', error);
     res.status(500).json({ error: 'Erreur serveur' });

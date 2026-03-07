@@ -14,6 +14,8 @@ const reservationRoutes = require('./modules/reservations/routes');
 const reportRoutes = require('./modules/reports/routes');
 const gamificationRoutes = require('./modules/gamification/routes');
 const adminRoutes = require('./modules/admin/routes');
+const notificationRoutes = require('./modules/notifications/routes');
+const followRoutes = require('./modules/follows/routes');
 
 const app = express();
 
@@ -45,6 +47,8 @@ app.use('/api/reservations', reservationRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/points', gamificationRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/api/users', followRoutes); // /api/users/:id/follow, /api/users/:id/followers
 
 // Health check
 app.get('/api/health', (req, res) => {

@@ -5,6 +5,8 @@ import '../../providers/auth_provider.dart';
 import '../reservations/reservations_screen.dart';
 import '../admin/admin_screen.dart';
 import '../auth/login_screen.dart';
+import '../favorites/favorites_screen.dart';
+import '../notifications/notifications_screen.dart';
 import 'edit_profile_screen.dart';
 import 'points_screen.dart';
 
@@ -76,11 +78,17 @@ class ProfileScreen extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Menu items
+            _buildMenuItem(context, Icons.favorite_outline, 'Mes favoris', () {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const FavoritesScreen()));
+            }),
             _buildMenuItem(context, Icons.bookmark_outline, 'Mes réservations', () {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const ReservationsScreen()));
             }),
             _buildMenuItem(context, Icons.star_outline, 'Mes points', () {
               Navigator.push(context, MaterialPageRoute(builder: (_) => const PointsScreen()));
+            }),
+            _buildMenuItem(context, Icons.notifications_outlined, 'Notifications', () {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const NotificationsScreen()));
             }),
             if (user.isAdmin)
               _buildMenuItem(context, Icons.admin_panel_settings_outlined, 'Administration', () {

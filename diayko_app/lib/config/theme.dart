@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 class AppTheme {
-  static const Color primaryColor = Color(0xFFFF6B35);
-  static const Color secondaryColor = Color(0xFF004E89);
-  static const Color accentColor = Color(0xFFFFC857);
+  // Design system per UX spec: vert principal, blanc secondaire, noir accent
+  static const Color primaryColor = Color(0xFF2E7D32);   // Vert
+  static const Color secondaryColor = Colors.white;
+  static const Color accentColor = Color(0xFF1A1A2E);    // Noir
   static const Color backgroundColor = Color(0xFFF7F7F7);
   static const Color surfaceColor = Colors.white;
   static const Color errorColor = Color(0xFFE53935);
